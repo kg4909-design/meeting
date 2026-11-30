@@ -219,6 +219,7 @@ details.moreFb{margin-top:10px}details.moreFb>summary{cursor:pointer;font-weight
 
   <div id="stIdle">
     <button class="btn sub" style="margin:0 0 4px" onclick="showTab('trivia');tvLoad(()=>window.TV.start())">🧠 오늘의 상식 듣기 (5장 · 2~3분)</button>
+    <div class="card" id="jnBar" style="margin:6px 0 8px"><div class="small" id="jnSum" style="margin:0 0 6px"></div><button class="btn main" style="margin:0;font-size:18px;padding:16px" onclick="jnOpen()">🧭 내 여정 (단계별 연습·만남 브리핑)</button></div>
     <div class="card" id="acBar" style="margin:6px 0 8px"><button class="btn main" style="margin:0;font-size:18px;padding:16px" onclick="acOpen()">🎧 오디오 코치 시작</button><div class="small" style="margin:6px 0 0">귀와 입으로만 하는 음성 코스예요. 레슨 → 상대 말에 답하기 → 한 가지 피드백. 시작은 정차·준비 후에 하세요.</div></div>
     <div class="card" id="realBar" style="margin:6px 0 8px"><div class="small" id="realSum" style="margin:0 0 6px"></div><button class="btn sub" style="margin:0" onclick="realOpen()">🌱 이번 주 실전 미션</button><div id="realRoot"></div></div>
     <div class="hero0" id="hero0"><div class="em">☕</div><h3>오늘 만날 사람을 찾아볼까요?</h3><p>랜덤 상대가 정해지고, 실제 있는 장소와<br>요즘 이야기를 검색해서 대화에 반영해요.</p></div>
@@ -568,10 +569,20 @@ function showTab(t){
 const lazyP={};
 function lazyLoad(file,isReady,ok,fail){
   try{if(isReady()){ok&&ok();return}}catch(e){}
-  if(!lazyP[file]){lazyP[file]=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=file+'?v=5';sc.onload=res;sc.onerror=()=>{delete lazyP[file];rej(new Error(file+'를 불러오지 못했어요'))};document.head.appendChild(sc)})}
+  if(!lazyP[file]){lazyP[file]=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=file+'?v=6';sc.onload=res;sc.onerror=()=>{delete lazyP[file];rej(new Error(file+'를 불러오지 못했어요'))};document.head.appendChild(sc)})}
   lazyP[file].then(()=>ok&&ok()).catch(e=>{if(fail)fail(e);else console.error(e)});
 }
 function thxOpen(){lazyLoad('speak.js',()=>window.SP,()=>lazyLoad('thanks.js',()=>window.TH,()=>window.TH.open(),e=>alert(e.message)),e=>alert(e.message))}
+function jnOpen(){try{ttsUnlock()}catch(e){}lazyLoad('journey.js',()=>window.JN,()=>window.JN.open(),e=>alert(e.message))}
+function jnSummary(){
+  try{
+    const st=LS.get('journey_v1',null)||{};const N={prep:'준비',first:'첫 만남',second:'두 번째 만남',third:'세 번째 만남',keep:'오래 가는 관계'};
+    let t='지금 단계: '+(N[st.phase||'first']||'첫 만남');
+    if(st.date){const d=new Date();d.setHours(0,0,0,0);const n=Math.round((new Date(st.date+'T00:00:00')-d)/864e5);
+      if(n===0)t+=' · 📅 오늘 만남!';else if(n>0&&n<=14)t+=' · 📅 다음 만남 D-'+n;else if(n<0&&n>=-3)t+=' · 📮 만남 뒤 문자·회고 챙기기'}
+    const el=$('jnSum');if(el)el.textContent=t;
+  }catch(e){}
+}
 function acOpen(){try{ttsUnlock()}catch(e){}lazyLoad('audio.js',()=>window.AC,()=>window.AC.open(),e=>alert(e.message))}
 function realOpen(){lazyLoad('real.js',()=>window.RL,()=>window.RL.open(),e=>alert(e.message))}
 function realSummary(){
@@ -1814,7 +1825,7 @@ function rematch(){
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function exportJson(){
-  const data={v:1,app:'첫만남',audio:LS.get('audio_v1',null),real:LS.get('real_v1',null),records:LS.get(RK,[]),memo:LS.get(NK,""),overall:LS.get(OK,null),cfg:CFG,drill:LS.get(DK,null),story:LS.get(SK,null),trivia:LS.get('trivia_v1',null),reflect:LS.get('reflect_v1',null),thanks:LS.get('thx_v1',null)};
+  const data={v:1,app:'첫만남',audio:LS.get('audio_v1',null),real:LS.get('real_v1',null),journey:LS.get('journey_v1',null),records:LS.get(RK,[]),memo:LS.get(NK,""),overall:LS.get(OK,null),cfg:CFG,drill:LS.get(DK,null),story:LS.get(SK,null),trivia:LS.get('trivia_v1',null),reflect:LS.get('reflect_v1',null),thanks:LS.get('thx_v1',null)};
   const b=new Blob([JSON.stringify(data)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='첫만남-백업-'+new Date().toISOString().slice(0,10)+'.json';
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
@@ -1830,6 +1841,7 @@ function importJson(inp){
       if(d.overall&&!LS.get(OK,null))LS.set(OK,d.overall);
       if(d.drill&&typeof d.drill==='object'){const cd=dget(),seen=new Set(cd.hist.map(h=>h.ts));(d.drill.hist||[]).forEach(h=>{if(h&&h.ts&&!seen.has(h.ts)){cd.hist.push(h);n++}});cd.hist.sort((a,b)=>a.ts-b.ts);Object.keys(d.drill.days||{}).forEach(k=>{if(!cd.days[k])cd.days[k]=d.drill.days[k]});dsave(cd)}
       if(d.story&&typeof d.story==='object'){const sd=sget(),ids=new Set(sd.items.map(x=>x.id));(d.story.items||[]).forEach(x=>{if(x&&x.id&&!ids.has(x.id)){sd.items.push(x);n++}});Object.keys(d.story.picks||{}).forEach(k=>{if(!sd.picks[k])sd.picks[k]=d.story.picks[k]});ssave(sd)}
+      if(d.journey&&typeof d.journey==='object'&&!LS.get('journey_v1',null)){LS.set('journey_v1',d.journey);try{jnSummary()}catch(e){}}
       if(d.real&&typeof d.real==='object'){lazyLoad('real.js',()=>window.RL,()=>{try{const m=window.RL.merge(d.real);if(m)alert(`실전 기록 ${m}건도 불러왔어요.`)}catch(e){console.error(e)}})}
       if(d.reflect&&typeof d.reflect==='object'){lazyLoad('reflect.js',()=>window.RF,()=>{try{const m=window.RF.merge(d.reflect);if(m)alert(`만남 회고 ${m}건도 불러왔어요.`)}catch(e){console.error(e)}})}
       if(d.thanks&&typeof d.thanks==='object'&&Array.isArray(d.thanks.hist)){try{const cur=LS.get('thx_v1',null)||{hist:[],seen:{}};const ts=new Set((cur.hist||[]).map(x=>x.ts));d.thanks.hist.forEach(x=>{if(x&&!ts.has(x.ts))cur.hist.push(x)});cur.seen=cur.seen||d.thanks.seen||{};LS.set('thx_v1',cur)}catch(e){console.error(e)}}
@@ -2731,6 +2743,6 @@ window.onload=()=>{
   const k=FIXED_KEY||LS.get(KK,"");if(k)$('apiKey').value=k;
   else $('setPanel').classList.remove('hide');
   const m=LS.get(NK,"")||"";$('memo').value=m;$('memo2').value=m;
-  initCfg();realSummary();renderDrills();phase('idle');renderRecs();
+  initCfg();realSummary();jnSummary();renderDrills();phase('idle');renderRecs();
 };
 </script></body></html>
