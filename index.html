@@ -671,7 +671,7 @@ function ttsFillVoices(){
   sel.innerHTML='';const a=mk('option','자동 선택');a.value='';sel.appendChild(a);
   vs.forEach(v=>{const o=mk('option',v.name);o.value=v.name;sel.appendChild(o)});
   sel.value=CFG.ttsVoice||'';
-  $('ttsNote').textContent=!hasTTS()?'이 브라우저는 음성 읽기를 지원하지 않아요.':vs.length?`한국어 음성 ${vs.length}개를 찾았어요.`:'이 기기에서 한국어 음성을 찾지 못했어요. 기기 설정에서 한국어 음성(텍스트 음성 변환)을 설치해야 읽어줘요. 목록은 잠시 뒤 나타날 수도 있어요.';
+  $('ttsNote').textContent=!hasTTS()?'이 브라우저는 음성 읽기를 지원하지 않아요.':vs.length?`한국어 음성 ${vs.length}개를 찾았어요: `+vs.map(v=>v.name+(v.localService?'(기기)':'(네트워크)')).join(', '):'이 기기에서 한국어 음성을 찾지 못했어요. 기기 설정에서 한국어 음성(텍스트 음성 변환)을 설치해야 읽어줘요. 목록은 잠시 뒤 나타날 수도 있어요.';
 }
 const DR_MODELS=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash","gemini-3.6-flash"];
 const SK="story_v1";
