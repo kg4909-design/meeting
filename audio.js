@@ -199,11 +199,13 @@ function listen(o){
     if(!SR){res({err:'nosr',text:''});return}
     let acc='',interim='',heard=false,done=false,rec=null,tS=null;
     const out=()=>({text:(acc+' '+interim).trim()});
-    const finish=r=>{if(done)return;done=true;clearTimeout(tS);clearTimeout(hard);clearTimeout(nos);S.stopListen=null;try{if(rec){rec.onend=null;rec.onresult=null;rec.onerror=null;rec.abort()}}catch(e){}res(r)};
-    const hard=setTimeout(()=>finish(out()),o.maxMs||35000);
+    const finish=r=>{r=clean(r);if(done)return;done=true;clearTimeout(tS);clearTimeout(hard);clearTimeout(nos);S.stopListen=null;try{if(rec){rec.onend=null;rec.onresult=null;rec.onerror=null;rec.abort()}}catch(e){}res(r)};
+    const EW=/(전송|보낼게요|다\s?했어요|이상입니다)[\s.,!?~]*$/;const ew=Number(CFG.silenceMs)===-1;
+    const clean=r=>{if(ew&&r&&typeof r.text==='string')r.text=r.text.replace(EW,'').trim();return r};
+    const hard=setTimeout(()=>finish(out()),o.maxMs||(ew?70000:35000));
     const nos=setTimeout(()=>{if(!heard)finish({text:''})},o.waitMs||12000);
     S.stopListen=c=>finish(Object.assign(out(),{cmd:c}));
-    const bump=()=>{clearTimeout(tS);tS=setTimeout(()=>finish(out()),o.silenceMs||Number(CFG.silenceMs)||1900)};
+    const bump=()=>{clearTimeout(tS);if(ew&&EW.test(out().text)){finish(out());return}tS=setTimeout(()=>finish(out()),ew?15000:(o.silenceMs>0?o.silenceMs:(Number(CFG.silenceMs)>0?Number(CFG.silenceMs):1900)))};
     const run=()=>{
       if(done)return;
       const r=new SR();rec=r;r.lang='ko-KR';r.interimResults=true;r.continuous=false;
@@ -471,7 +473,7 @@ function build(o){
   const gt=mk('button','▶ 시험 듣기','acB s');gt.type='button';const gm=mk('div','','acDim');
   gt.onclick=async()=>{gm.textContent='불러오는 중...';try{const b=await gcloudBlob('안녕하세요. 오늘 만나서 반가워요.');const a=getAudio();a.src=URL.createObjectURL(b);await a.play();gm.textContent='재생했어요. 소리가 나면 성공이에요.'}catch(e){gm.textContent=String(e&&e.message||e)}};
   gbd.appendChild(gt);gbd.appendChild(gm);gb.appendChild(gbd);pre.appendChild(gb);
-  const sl=document.createElement('select');[[0,'내 말이 끝났다고 보는 침묵: 기본'],[2500,'침묵 2.5초'],[3500,'침묵 3.5초 (천천히 말하는 편)'],[5000,'침묵 5초 (생각하며 말하는 편)']].forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if(Number(CFG.silenceMs||0)===x[0])o2.selected=true;sl.appendChild(o2)});
+  const sl=document.createElement('select');[[0,'내 말이 끝났다고 보는 침묵: 기본'],[-1,'끝말 모드: 말이 끝나면 "다 했어요"라고 말하기 (안 잘림)'],[2500,'침묵 2.5초'],[3500,'침묵 3.5초 (천천히 말하는 편)'],[5000,'침묵 5초 (생각하며 말하는 편)']].forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if(Number(CFG.silenceMs||0)===x[0])o2.selected=true;sl.appendChild(o2)});
   sl.onchange=()=>{CFG.silenceMs=Number(sl.value)||0;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(sl);
   const tk=mk('button','🗣 자유 대화 시작 (내 말이 끝날 때까지 기다려요)','acB m');tk.type='button';
   tk.onclick=()=>startTalk(Number(tm.value)||5);
@@ -534,7 +536,7 @@ function build(o){
   show('pre');
 }
 function withJN(f){let go=false;const run=()=>{if(go)return;go=true;try{if(window.JN)window.JN.SKILLS.forEach(s=>{if(!SK.some(x=>x.id===s.id))SK.push(s)})}catch(e){}f()};lazyLoad('journey.js',()=>window.JN,run,run)}
-window.AC={open(o){o=o||{};withJN(()=>{S.usePhase=false;S.phaseIds=null;S.phaseName='';
+window.AC={_listen:listen,open(o){o=o||{};withJN(()=>{S.usePhase=false;S.phaseIds=null;S.phaseName='';
     if(o.phase&&window.JN){const p=window.JN.PH.find(x=>x.id===o.phase);if(p){S.usePhase=true;S.phaseIds=p.skills;S.phaseName=p.name}}
     S.talkHint=(o.phase&&window.JN&&window.JN.hint)?window.JN.hint(o.phase):'';
     build(o);if(o.talk)startTalk(5)})},

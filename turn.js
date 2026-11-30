@@ -133,12 +133,12 @@ async function talk(ctx){
   try{
     ctx.ui('stage',`자유 대화 · ${persona.name}(${persona.age}) · ${persona.job}`);
     ctx.ui('rep','말이 끝나고 비프 소리가 나면 말씀하세요. 끝내려면 그만이라고 하세요.');
-    await ctx.say(`자유 대화를 시작할게요. ${mins}분 동안 ${persona.name}님과 이야기해요. 상대 목소리는 Gemini 목소리로 나와요. 막히면 편하게 말을 이어 가세요.`);
+    await ctx.say(`자유 대화를 시작할게요. ${mins}분 동안 ${persona.name}님과 이야기해요. 상대 목소리는 Gemini 목소리로 나와요. 막히면 편하게 말을 이어 가세요.${Number(CFG.silenceMs)===-1?' 말이 끝나면 다 했어요, 라고 말해 주세요.':''}`);
     if(!ctx.alive())return;
     await partnerTurn('',null);
     let miss=0;
     while(ctx.alive()){
-      const r=await ctx.listen({silenceMs:Number(CFG.silenceMs)||3000,waitMs:14000});if(!ctx.alive())break;
+      const r=await ctx.listen({silenceMs:Number(CFG.silenceMs)>0?Number(CFG.silenceMs):3000,waitMs:14000});if(!ctx.alive())break;
       if(r.err==='perm'){await ctx.say('마이크 권한이 필요해요.');break}
       if(r.err==='nosr'){await ctx.say('이 브라우저는 음성 인식을 지원하지 않아요.');break}
       const txt=(r.text||'').trim();const c=r.cmd||ctx.voiceCmd(txt);
