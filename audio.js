@@ -137,7 +137,7 @@ async function cput(k,blob){try{const db=await idb();await new Promise(res=>{con
   const ks=await new Promise(res=>{const q=db.transaction('c').objectStore('c').getAllKeys();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])});
   if(ks.length>160){const tx=db.transaction('c','readwrite');ks.slice(0,ks.length-160).forEach(x=>tx.objectStore('c').delete(x))}}catch(e){}}
 const gcKey=()=>{try{return String(LS.get('gcloud_tts_key','')||'')}catch(e){return''}};
-const engine=()=>(CFG.cloudTts&&gcKey())?'gcloud':(CFG.ttsEngine||'gemini');
+const engine=()=>'browser';
 const cloud=()=>{const e=engine();return e==='gcloud'||((e==='live'||e==='gemini')&&!!gKey())};
 const cloudOK=()=>(engine()==='live'||engine()==='gcloud')?true:!ttsAllBlocked();
 /* 구글 클라우드 Text-to-Speech(Chirp 3 HD): Gemini API와 별도 서비스. 목소리 이름은 같고 월 100만 자까지 무료(결제 계정 필요) */
@@ -461,40 +461,13 @@ function build(o){
   pre.appendChild(sel);
   [[5,'▶ 5분 코스'],[10,'▶ 10분 코스'],[15,'▶ 15분 코스']].forEach(x=>{const b=mk('button',x[1],'acB '+(x[0]===10?'m':'s'));b.type='button';b.onclick=()=>{S.mins=x[0];S.only=sel.value==='__ph'?'':sel.value;S.usePhase=sel.value==='__ph';try{ttsUnlock()}catch(e){}beep(10,10,0.001);show('run');els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';runCourse()};pre.appendChild(b)});
   const tm=document.createElement('select');[[3,'자유 대화 3분'],[5,'자유 대화 5분'],[10,'자유 대화 10분'],[15,'자유 대화 15분']].forEach(x=>{const o=document.createElement('option');o.value=x[0];o.textContent=x[1];if(x[0]===5)o.selected=true;tm.appendChild(o)});pre.appendChild(tm);
-  const vs=document.createElement('select');[['auto','🎙 상대 목소리: 자동 (연습할 때마다 여성 목소리 무작위)']].concat(FEMALE.map(v=>[v,'상대 목소리: '+v+' (여성)'])).forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if((CFG.partnerVoice||'auto')===x[0])o2.selected=true;vs.appendChild(o2)});
-  vs.onchange=()=>{CFG.partnerVoice=vs.value;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(vs);
-  const pv=mk('button','▶ 선택한 목소리 들어보기 (Gemini/Live 음성 1회 사용)','acB s');pv.type='button';
-  pv.onclick=async()=>{const v=vs.value==='auto'?'Leda':vs.value;const prev=CFG.ttsGVoice;CFG.ttsGVoice=v;try{await say('안녕하세요. 오늘 만나서 반가워요. 편하게 얘기해요.',{cache:true})}catch(e){}finally{CFG.ttsGVoice=prev}};pre.appendChild(pv);
-  const gb=document.createElement('details');gb.appendChild(mk('summary','☁️ 구글 클라우드 음성 (한도 걱정 적음, 선택)'));
-  const gbd=mk('div');gbd.style.cssText='margin-top:8px;line-height:1.55';
-  gbd.appendChild(mk('div','Gemini 음성은 무료 한도가 하루 10회 정도라 금방 차요. 구글 클라우드 Text-to-Speech의 Chirp 3 HD는 월 100만 자까지 무료이고 분당 200회까지 쓸 수 있다고 공식 문서에 나와 있어요(결제 계정 등록 필요, 초과분은 100만 자당 약 $30). 목소리 이름은 같지만 같은 소리인지는 확인하지 못했어요.','acDim'));
-  const gi=document.createElement('input');gi.type='password';gi.placeholder='Google Cloud API 키';gi.value=gcKey();gi.style.cssText='width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border-radius:10px';gi.oninput=()=>{try{LS.set('gcloud_tts_key',gi.value.trim())}catch(e){}};gbd.appendChild(gi);
-  const gl=document.createElement('label');gl.style.cssText='display:block;margin:6px 0';const gc=document.createElement('input');gc.type='checkbox';gc.checked=!!CFG.cloudTts;gc.onchange=()=>{CFG.cloudTts=gc.checked;try{LS.set(CK,CFG)}catch(e){}};gl.appendChild(gc);gl.appendChild(document.createTextNode(' 구글 클라우드 음성 사용'));gbd.appendChild(gl);
-  const gt=mk('button','▶ 시험 듣기','acB s');gt.type='button';const gm=mk('div','','acDim');
-  gt.onclick=async()=>{gm.textContent='불러오는 중...';try{const b=await gcloudBlob('안녕하세요. 오늘 만나서 반가워요.');const a=getAudio();a.src=URL.createObjectURL(b);await a.play();gm.textContent='재생했어요. 소리가 나면 성공이에요.'}catch(e){gm.textContent=String(e&&e.message||e)}};
-  gbd.appendChild(gt);gbd.appendChild(gm);gb.appendChild(gbd);pre.appendChild(gb);
   const sl=document.createElement('select');[[0,'내 말이 끝났다고 보는 침묵: 기본'],[-1,'끝말 모드: 말이 끝나면 "다 했어요"라고 말하기 (안 잘림)'],[2500,'침묵 2.5초'],[3500,'침묵 3.5초 (천천히 말하는 편)'],[5000,'침묵 5초 (생각하며 말하는 편)']].forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if(Number(CFG.silenceMs||0)===x[0])o2.selected=true;sl.appendChild(o2)});
   sl.onchange=()=>{CFG.silenceMs=Number(sl.value)||0;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(sl);
   const tk=mk('button','🗣 자유 대화 시작 (내 말이 끝날 때까지 기다려요)','acB m');tk.type='button';
   tk.onclick=()=>startTalk(Number(tm.value)||5);
   pre.appendChild(tk);
   pre.appendChild(mk('div','🔎 자세한 주의: 달리기 중에는 바람·소음 때문에 음성 인식이 틀릴 수 있어요. 화면이 꺼지거나 다른 앱으로 가면 음성 인식이 멈출 수 있어요(앱이 화면을 켜 두도록 요청하지만 기기에 따라 다를 수 있어요).','acDim'));
-  pre.appendChild(mk('div','자유 대화: 내가 말하면 AI가 답 글을 쓰고, 그 글을 Gemini 목소리로 읽어요. 실시간 통화처럼 바로 이어지진 않고 답까지 몇 초 걸려요. 연습 코스와 달리 점수는 없고 끝에 피드백 한 번만 들려줘요.','acDim'));
-  const pf=mk('button','⬇️ 연습 음성 미리 받아 두기 (한도 절약)','acB s');pf.type='button';
-  const pfm=mk('div','레슨과 상대 대사 음성을 한 번만 받아 기기에 저장해요. 저장된 문장은 다시 들어도 한도를 쓰지 않아요. Gemini 음성은 분당 3회 한도가 있어 21초 간격으로 받고, 한도가 차면 멈춰요. (설정에서 음성 방식을 Live로 하면 더 빨라요) (Gemini 키 필요)','acDim');
-  pf.onclick=async()=>{
-    if(!gKey()){pfm.textContent='Gemini 키가 필요해요.';return}
-    pf.disabled=true;const all=staticTexts();let have=0,got=0;S.gOff=false;
-    for(let i=0;i<all.length;i++){
-      pfm.textContent=`받는 중... ${i+1}/${all.length} (새로 받은 것 ${got}개)`;
-      const k=ckey(all[i]);if(await chas(k)){have++;continue}
-      if(engine()==='gemini'&&ttsAllBlocked()){pfm.textContent=`Gemini 음성 한도에 걸려서 여기서 멈췄어요. 새로 받은 ${got}개, 이미 있던 ${have}개. 한도가 풀리면(분당은 잠시 뒤, 하루는 다음 날) 다시 눌러 이어서 받으세요.`;pf.disabled=false;return}
-      try{const b=await geminiBlob(all[i]);await cput(k,b);got++}catch(e){pfm.textContent=`${e&&e.status===429?'음성 한도가 차서':'오류로'} 여기서 멈췄어요. 새로 받은 ${got}개, 이미 있던 ${have}개. 한도가 풀리면 다시 눌러 이어서 받을 수 있어요.`;pf.disabled=false;return}
-      await wait(engine()==='gemini'?21000:500);
-    }
-    pfm.textContent=`끝났어요. 새로 받은 ${got}개, 이미 있던 ${have}개 (총 ${all.length}개)`;pf.disabled=false;
-  };
-  pre.appendChild(pf);pre.appendChild(pfm);
+  pre.appendChild(mk('div','자유 대화: 내가 말하면 AI가 답 글을 쓰고, 그 글을 기기 음성으로 읽어요. 실시간 통화처럼 바로 이어지진 않고 답까지 몇 초 걸려요. 연습 코스와 달리 점수는 없고 끝에 피드백 한 번만 들려줘요.','acDim'));
   const lg=document.createElement('details');lg.appendChild(mk('summary','📊 내 사용 기록 (속도·인식·평가)'));
   const lb=mk('div');lb.style.cssText='white-space:pre-line;margin-top:8px;font-size:13px';
   const fillLog=()=>{

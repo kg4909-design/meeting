@@ -133,7 +133,7 @@ async function talk(ctx){
   try{
     ctx.ui('stage',`자유 대화 · ${persona.name}(${persona.age}) · ${persona.job}`);
     ctx.ui('rep','말이 끝나고 비프 소리가 나면 말씀하세요. 끝내려면 그만이라고 하세요.');
-    await ctx.say(`자유 대화를 시작할게요. ${mins}분 동안 ${persona.name}님과 이야기해요. 상대 목소리는 Gemini 목소리로 나와요. 막히면 편하게 말을 이어 가세요.${Number(CFG.silenceMs)===-1?' 말이 끝나면 다 했어요, 라고 말해 주세요.':''}`);
+    await ctx.say(`자유 대화를 시작할게요. ${mins}분 동안 ${persona.name}님과 이야기해요. 막히면 편하게 말을 이어 가세요.${Number(CFG.silenceMs)===-1?' 말이 끝나면 다 했어요, 라고 말해 주세요.':''}`);
     if(!ctx.alive())return;
     await partnerTurn('',null);
     let miss=0;
@@ -154,7 +154,7 @@ async function talk(ctx){
     if(!ctx.alive())return;
     const userTurns=log.filter(x=>x.r==='user');
     if(userTurns.length>=2){
-      await ctx.say(sp.fell()?'수고하셨어요. 이번엔 Gemini 음성 한도 때문에 일부는 기기 음성으로 나왔어요. 이제 피드백을 드릴게요.':'수고하셨어요. 이제 피드백을 드릴게요.');
+      await ctx.say('수고하셨어요. 이제 피드백을 드릴게요.');
       if(!ctx.alive())return;
       try{
         const tr=log.map(x=>(x.r==='user'?'건 님: ':'상대: ')+x.t).join('\n').slice(-8000);
