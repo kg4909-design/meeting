@@ -136,16 +136,36 @@ async function chas(k){try{const db=await idb();return await new Promise(res=>{c
 async function cput(k,blob){try{const db=await idb();await new Promise(res=>{const tx=db.transaction('c','readwrite');tx.objectStore('c').put(blob,k);tx.oncomplete=()=>res();tx.onerror=()=>res()});
   const ks=await new Promise(res=>{const q=db.transaction('c').objectStore('c').getAllKeys();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])});
   if(ks.length>160){const tx=db.transaction('c','readwrite');ks.slice(0,ks.length-160).forEach(x=>tx.objectStore('c').delete(x))}}catch(e){}}
-const engine=()=>CFG.ttsEngine||'gemini';
-const cloud=()=>{const e=engine();return(e==='live'||e==='gemini')&&!!gKey()};
-const cloudOK=()=>engine()==='live'?true:!ttsAllBlocked();
+const gcKey=()=>{try{return String(LS.get('gcloud_tts_key','')||'')}catch(e){return''}};
+const engine=()=>(CFG.cloudTts&&gcKey())?'gcloud':(CFG.ttsEngine||'gemini');
+const cloud=()=>{const e=engine();return e==='gcloud'||((e==='live'||e==='gemini')&&!!gKey())};
+const cloudOK=()=>(engine()==='live'||engine()==='gcloud')?true:!ttsAllBlocked();
+/* 구글 클라우드 Text-to-Speech(Chirp 3 HD): Gemini API와 별도 서비스. 목소리 이름은 같고 월 100만 자까지 무료(결제 계정 필요) */
+async function gcloudBlob(text){
+  const v=CFG.ttsGVoice||'Leda';
+  const r=await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key='+encodeURIComponent(gcKey()),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({input:{text:text},voice:{languageCode:'ko-KR',name:'ko-KR-Chirp3-HD-'+v},audioConfig:{audioEncoding:'LINEAR16',sampleRateHertz:24000}})});
+  if(!r.ok){let m='';try{m=(await r.text()).slice(0,300)}catch(e){}const er=new Error('Google Cloud 음성 오류('+r.status+') '+m);er.status=r.status;throw er}
+  const j=await r.json();const bin=atob(j.audioContent||'');const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return new Blob([u],{type:'audio/wav'});
+}
 const ckey=t=>engine()+'|'+(CFG.ttsGVoice||'Kore')+'|'+t;
 const lineText=(sk,ln)=>sk.narr?`상황입니다. ${ln[0]} ${sk.ask||'이 사람에게 고마움을 한두 문장으로 말해 보세요.'}`:ln[0];
 const FIXED_PRACTICE='이제 연습해 볼게요. 비프 소리가 나면 말씀하세요. 막히면 힌트, 넘기려면 다음, 끝내려면 그만이라고 하세요.';
 function staticTexts(){const a=[FIXED_PRACTICE,REVIEW_MSG];SK.forEach(sk=>{a.push(sk.lesson);a.push(shortLesson(sk));sk.lines.forEach(ln=>a.push(lineText(sk,ln)))});return a}
 async function geminiBlob(text){
+  if(engine()==='gcloud')return await gcloudBlob(text);
   if(engine()==='live'){await liveReady();return pcmToWav(await LV.pcm(text),24000)}
   const pcm=await geminiTtsPcm(text,TTS.gen);return pcmToWav(pcm,24000)}
+const FEMALE=['Achernar','Aoede','Autonoe','Callirrhoe','Despina','Erinome','Gacrux','Kore','Laomedeia','Leda','Pulcherrima','Sulafat','Vindemiatrix','Zephyr'];
+let voiceBackup;
+function beginVoice(){
+  voiceBackup=CFG.ttsGVoice;
+  let v=(CFG.partnerVoice&&CFG.partnerVoice!=='auto'&&FEMALE.includes(CFG.partnerVoice))?CFG.partnerVoice:null;
+  if(!v){let last='';try{last=LS.get('ac_lastvoice','')}catch(e){}const pool=FEMALE.filter(x=>x!==last);v=pool[Math.floor(Math.random()*pool.length)];try{LS.set('ac_lastvoice',v)}catch(e){}}
+  CFG.ttsGVoice=v;S.voice=v;return v;
+}
+function endVoice(){if(S.voice){CFG.ttsGVoice=voiceBackup;S.voice=null}}
 const S={abort:null,run:0,on:false,pause:false,stopSay:null,stopListen:null,cmd:null,mins:10,only:'',stat:{},log:[]};
 const alive=t=>S.on&&t===S.run;
 function say(text,opts){
@@ -156,10 +176,10 @@ function say(text,opts){
     const g=setTimeout(f,20000+text.length*330);
     S.stopSay=()=>{try{ttsStop()}catch(e){}f()};
     ui('say',text);
-    if(opts.cache&&cloud()&&cloudOK()&&!S.gOff){
+    if((opts.cache||engine()==='gcloud')&&cloud()&&cloudOK()&&!S.gOff){
       try{
-        const k=ckey(text);let blob=await cget(k);
-        if(!blob){blob=await geminiBlob(text);cput(k,blob);S.calls=(S.calls||0)+1}
+        const k=ckey(text);let blob=opts.cache?await cget(k):null;
+        if(!blob){blob=await geminiBlob(text);if(opts.cache)cput(k,blob);S.calls=(S.calls||0)+1}
         if(done)return;
         const a=getAudio();const url=URL.createObjectURL(blob);a.src=url;a.playbackRate=Number(CFG.ttsRate)||1;try{a.preservesPitch=true}catch(e){}
         a.onplaying=()=>{S.sayStart=Date.now()};
@@ -347,7 +367,7 @@ async function closing(t){
 
 /* ── 전체 실행 ── */
 async function runCourse(){
-  const t=++S.run;S.on=true;window.__acOn=true;S.stat={};S.log=[];S.cmd=null;
+  const t=++S.run;S.on=true;window.__acOn=true;S.stat={};S.log=[];S.cmd=null;beginVoice();
   try{lockScreen()}catch(e){}
   try{ttsUnlock()}catch(e){}
   const d=aget();
@@ -360,32 +380,31 @@ async function runCourse(){
     for(let i=0;i<plan.length&&alive(t);i++)await skillRound(t,plan[i],reps,i+1,plan.length);
     if(alive(t)&&Object.keys(S.stat).length)await closing(t);
   }catch(e){console.error(e)}
-  if(S.run===t){S.on=false;window.__acOn=false;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
+  if(S.run===t){endVoice();S.on=false;window.__acOn=false;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
 }
-function stopAll(){S.run++;S.on=false;window.__acOn=false;try{S.abort&&S.abort()}catch(e){}try{S.stopListen&&S.stopListen('stop')}catch(e){}try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
+function stopAll(){S.run++;endVoice();S.on=false;window.__acOn=false;try{S.abort&&S.abort()}catch(e){}try{S.stopListen&&S.stopListen('stop')}catch(e){}try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
 
 /* ── 짧은 음성 안내(만남 직전 브리핑 등): 줄 목록을 차례로 읽어 줘요 ── */
 async function runScript(fn){
-  const t=++S.run;S.on=true;window.__acOn=true;
+  const t=++S.run;S.on=true;window.__acOn=true;beginVoice();
   try{lockScreen()}catch(e){}
   try{ttsUnlock()}catch(e){}
   show('run');els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';
   try{const lines=await fn();for(let i=0;i<lines.length&&alive(t);i++)await say(lines[i])}catch(e){console.error(e);try{await say('안내를 만들지 못했어요.')}catch(_){}}
-  if(S.run===t){S.on=false;window.__acOn=false;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
+  if(S.run===t){endVoice();S.on=false;window.__acOn=false;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
 }
 /* ── 자유 대화(턴 방식, 실험) ── */
 async function runTalk(){
-  const t=++S.run;S.on=true;window.__acOn=true;S.stat={};S.log=[];S.cmd=null;
+  const t=++S.run;S.on=true;window.__acOn=true;S.stat={};S.log=[];S.cmd=null;beginVoice();
   try{lockScreen()}catch(e){}
   try{ttsUnlock()}catch(e){}
   ui('run','');
   const ctx={t:t,mins:S.mins,alive:()=>alive(t),ui:ui,say:say,listen:listen,voiceCmd:voiceCmd,closing:closing,
-    setStop:f=>{S.stopSay=f},setAbort:f=>{S.abort=f},phaseHint:S.talkHint||''};
+    setStop:f=>{S.stopSay=f},setAbort:f=>{S.abort=f},phaseHint:S.talkHint||'',voice:S.voice,engine:engine,gcloudBlob:gcloudBlob};
   try{await window.TU.talk(ctx)}catch(e){console.error(e);try{await say('대화 중 문제가 생겨서 마칠게요.')}catch(_){}}
-  if(S.run===t){S.on=false;window.__acOn=false;S.abort=null;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
+  if(S.run===t){endVoice();S.on=false;window.__acOn=false;S.abort=null;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
 }
 /* ── 화면 ── */
-const FEMALE=['Achernar','Aoede','Autonoe','Callirrhoe','Despina','Erinome','Gacrux','Kore','Laomedeia','Leda','Pulcherrima','Sulafat','Vindemiatrix','Zephyr'];
 function startTalk(mins){
   S.mins=mins||5;try{ttsUnlock()}catch(e){}
   els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';
@@ -440,10 +459,18 @@ function build(o){
   pre.appendChild(sel);
   [[5,'▶ 5분 코스'],[10,'▶ 10분 코스'],[15,'▶ 15분 코스']].forEach(x=>{const b=mk('button',x[1],'acB '+(x[0]===10?'m':'s'));b.type='button';b.onclick=()=>{S.mins=x[0];S.only=sel.value==='__ph'?'':sel.value;S.usePhase=sel.value==='__ph';try{ttsUnlock()}catch(e){}beep(10,10,0.001);show('run');els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';runCourse()};pre.appendChild(b)});
   const tm=document.createElement('select');[[3,'자유 대화 3분'],[5,'자유 대화 5분'],[10,'자유 대화 10분'],[15,'자유 대화 15분']].forEach(x=>{const o=document.createElement('option');o.value=x[0];o.textContent=x[1];if(x[0]===5)o.selected=true;tm.appendChild(o)});pre.appendChild(tm);
-  const vs=document.createElement('select');[['auto','🎙 상대 목소리: 자동 (여성 목소리 중에서)']].concat(FEMALE.map(v=>[v,'상대 목소리: '+v+' (여성)'])).forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if((CFG.partnerVoice||'auto')===x[0])o2.selected=true;vs.appendChild(o2)});
+  const vs=document.createElement('select');[['auto','🎙 상대 목소리: 자동 (연습할 때마다 여성 목소리 무작위)']].concat(FEMALE.map(v=>[v,'상대 목소리: '+v+' (여성)'])).forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if((CFG.partnerVoice||'auto')===x[0])o2.selected=true;vs.appendChild(o2)});
   vs.onchange=()=>{CFG.partnerVoice=vs.value;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(vs);
   const pv=mk('button','▶ 선택한 목소리 들어보기 (Gemini/Live 음성 1회 사용)','acB s');pv.type='button';
   pv.onclick=async()=>{const v=vs.value==='auto'?'Leda':vs.value;const prev=CFG.ttsGVoice;CFG.ttsGVoice=v;try{await say('안녕하세요. 오늘 만나서 반가워요. 편하게 얘기해요.',{cache:true})}catch(e){}finally{CFG.ttsGVoice=prev}};pre.appendChild(pv);
+  const gb=document.createElement('details');gb.appendChild(mk('summary','☁️ 구글 클라우드 음성 (한도 걱정 적음, 선택)'));
+  const gbd=mk('div');gbd.style.cssText='margin-top:8px;line-height:1.55';
+  gbd.appendChild(mk('div','Gemini 음성은 무료 한도가 하루 10회 정도라 금방 차요. 구글 클라우드 Text-to-Speech의 Chirp 3 HD는 월 100만 자까지 무료이고 분당 200회까지 쓸 수 있다고 공식 문서에 나와 있어요(결제 계정 등록 필요, 초과분은 100만 자당 약 $30). 목소리 이름은 같지만 같은 소리인지는 확인하지 못했어요.','acDim'));
+  const gi=document.createElement('input');gi.type='password';gi.placeholder='Google Cloud API 키';gi.value=gcKey();gi.style.cssText='width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border-radius:10px';gi.oninput=()=>{try{LS.set('gcloud_tts_key',gi.value.trim())}catch(e){}};gbd.appendChild(gi);
+  const gl=document.createElement('label');gl.style.cssText='display:block;margin:6px 0';const gc=document.createElement('input');gc.type='checkbox';gc.checked=!!CFG.cloudTts;gc.onchange=()=>{CFG.cloudTts=gc.checked;try{LS.set(CK,CFG)}catch(e){}};gl.appendChild(gc);gl.appendChild(document.createTextNode(' 구글 클라우드 음성 사용'));gbd.appendChild(gl);
+  const gt=mk('button','▶ 시험 듣기','acB s');gt.type='button';const gm=mk('div','','acDim');
+  gt.onclick=async()=>{gm.textContent='불러오는 중...';try{const b=await gcloudBlob('안녕하세요. 오늘 만나서 반가워요.');const a=getAudio();a.src=URL.createObjectURL(b);await a.play();gm.textContent='재생했어요. 소리가 나면 성공이에요.'}catch(e){gm.textContent=String(e&&e.message||e)}};
+  gbd.appendChild(gt);gbd.appendChild(gm);gb.appendChild(gbd);pre.appendChild(gb);
   const sl=document.createElement('select');[[0,'내 말이 끝났다고 보는 침묵: 기본'],[2500,'침묵 2.5초'],[3500,'침묵 3.5초 (천천히 말하는 편)'],[5000,'침묵 5초 (생각하며 말하는 편)']].forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if(Number(CFG.silenceMs||0)===x[0])o2.selected=true;sl.appendChild(o2)});
   sl.onchange=()=>{CFG.silenceMs=Number(sl.value)||0;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(sl);
   const tk=mk('button','🗣 자유 대화 시작 (내 말이 끝날 때까지 기다려요)','acB m');tk.type='button';
