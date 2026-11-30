@@ -183,7 +183,7 @@ function listen(o){
     const hard=setTimeout(()=>finish(out()),o.maxMs||35000);
     const nos=setTimeout(()=>{if(!heard)finish({text:''})},o.waitMs||12000);
     S.stopListen=c=>finish(Object.assign(out(),{cmd:c}));
-    const bump=()=>{clearTimeout(tS);tS=setTimeout(()=>finish(out()),o.silenceMs||1900)};
+    const bump=()=>{clearTimeout(tS);tS=setTimeout(()=>finish(out()),o.silenceMs||Number(CFG.silenceMs)||1900)};
     const run=()=>{
       if(done)return;
       const r=new SR();rec=r;r.lang='ko-KR';r.interimResults=true;r.continuous=false;
@@ -380,11 +380,17 @@ async function runTalk(){
   try{ttsUnlock()}catch(e){}
   ui('run','');
   const ctx={t:t,mins:S.mins,alive:()=>alive(t),ui:ui,say:say,listen:listen,voiceCmd:voiceCmd,closing:closing,
-    setStop:f=>{S.stopSay=f},setAbort:f=>{S.abort=f}};
+    setStop:f=>{S.stopSay=f},setAbort:f=>{S.abort=f},phaseHint:S.talkHint||''};
   try{await window.TU.talk(ctx)}catch(e){console.error(e);try{await say('대화 중 문제가 생겨서 마칠게요.')}catch(_){}}
   if(S.run===t){S.on=false;window.__acOn=false;S.abort=null;try{ttsStop()}catch(e){}try{unlockScreen()}catch(e){}ui('end','')}
 }
 /* ── 화면 ── */
+const FEMALE=['Achernar','Aoede','Autonoe','Callirrhoe','Despina','Erinome','Gacrux','Kore','Laomedeia','Leda','Pulcherrima','Sulafat','Vindemiatrix','Zephyr'];
+function startTalk(mins){
+  S.mins=mins||5;try{ttsUnlock()}catch(e){}
+  els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';
+  show('run');lazyLoad('turn.js',()=>window.TU,runTalk,e=>{alert(e.message);show('pre')});
+}
 let ov=null,els={};
 function css(){
   if(document.getElementById('acCss'))return;
@@ -434,8 +440,14 @@ function build(o){
   pre.appendChild(sel);
   [[5,'▶ 5분 코스'],[10,'▶ 10분 코스'],[15,'▶ 15분 코스']].forEach(x=>{const b=mk('button',x[1],'acB '+(x[0]===10?'m':'s'));b.type='button';b.onclick=()=>{S.mins=x[0];S.only=sel.value==='__ph'?'':sel.value;S.usePhase=sel.value==='__ph';try{ttsUnlock()}catch(e){}beep(10,10,0.001);show('run');els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';runCourse()};pre.appendChild(b)});
   const tm=document.createElement('select');[[3,'자유 대화 3분'],[5,'자유 대화 5분'],[10,'자유 대화 10분'],[15,'자유 대화 15분']].forEach(x=>{const o=document.createElement('option');o.value=x[0];o.textContent=x[1];if(x[0]===5)o.selected=true;tm.appendChild(o)});pre.appendChild(tm);
-  const tk=mk('button','🗣 자유 대화 시작 (실험)','acB s');tk.type='button';
-  tk.onclick=()=>{S.mins=Number(tm.value)||5;try{ttsUnlock()}catch(e){}els.big.textContent='🔊 준비 중';els.sub.textContent='';els.heard.textContent='';els.stage.textContent='';els.rep.textContent='';els.partner.textContent='';show('run');lazyLoad('turn.js',()=>window.TU,runTalk,e=>{alert(e.message);show('pre')})};
+  const vs=document.createElement('select');[['auto','🎙 상대 목소리: 자동 (여성 목소리 중에서)']].concat(FEMALE.map(v=>[v,'상대 목소리: '+v+' (여성)'])).forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if((CFG.partnerVoice||'auto')===x[0])o2.selected=true;vs.appendChild(o2)});
+  vs.onchange=()=>{CFG.partnerVoice=vs.value;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(vs);
+  const pv=mk('button','▶ 선택한 목소리 들어보기 (Gemini/Live 음성 1회 사용)','acB s');pv.type='button';
+  pv.onclick=async()=>{const v=vs.value==='auto'?'Leda':vs.value;const prev=CFG.ttsGVoice;CFG.ttsGVoice=v;try{await say('안녕하세요. 오늘 만나서 반가워요. 편하게 얘기해요.',{cache:true})}catch(e){}finally{CFG.ttsGVoice=prev}};pre.appendChild(pv);
+  const sl=document.createElement('select');[[0,'내 말이 끝났다고 보는 침묵: 기본'],[2500,'침묵 2.5초'],[3500,'침묵 3.5초 (천천히 말하는 편)'],[5000,'침묵 5초 (생각하며 말하는 편)']].forEach(x=>{const o2=document.createElement('option');o2.value=x[0];o2.textContent=x[1];if(Number(CFG.silenceMs||0)===x[0])o2.selected=true;sl.appendChild(o2)});
+  sl.onchange=()=>{CFG.silenceMs=Number(sl.value)||0;try{LS.set(CK,CFG)}catch(e){}};pre.appendChild(sl);
+  const tk=mk('button','🗣 자유 대화 시작 (내 말이 끝날 때까지 기다려요)','acB m');tk.type='button';
+  tk.onclick=()=>startTalk(Number(tm.value)||5);
   pre.appendChild(tk);
   pre.appendChild(mk('div','🔎 자세한 주의: 달리기 중에는 바람·소음 때문에 음성 인식이 틀릴 수 있어요. 화면이 꺼지거나 다른 앱으로 가면 음성 인식이 멈출 수 있어요(앱이 화면을 켜 두도록 요청하지만 기기에 따라 다를 수 있어요).','acDim'));
   pre.appendChild(mk('div','자유 대화: 내가 말하면 AI가 답 글을 쓰고, 그 글을 Gemini 목소리로 읽어요. 실시간 통화처럼 바로 이어지진 않고 답까지 몇 초 걸려요. 연습 코스와 달리 점수는 없고 끝에 피드백 한 번만 들려줘요.','acDim'));
@@ -497,7 +509,8 @@ function build(o){
 function withJN(f){let go=false;const run=()=>{if(go)return;go=true;try{if(window.JN)window.JN.SKILLS.forEach(s=>{if(!SK.some(x=>x.id===s.id))SK.push(s)})}catch(e){}f()};lazyLoad('journey.js',()=>window.JN,run,run)}
 window.AC={open(o){o=o||{};withJN(()=>{S.usePhase=false;S.phaseIds=null;S.phaseName='';
     if(o.phase&&window.JN){const p=window.JN.PH.find(x=>x.id===o.phase);if(p){S.usePhase=true;S.phaseIds=p.skills;S.phaseName=p.name}}
-    build(o)})},
+    S.talkHint=(o.phase&&window.JN&&window.JN.hint)?window.JN.hint(o.phase):'';
+    build(o);if(o.talk)startTalk(5)})},
   script(fn){withJN(()=>{build({});runScript(fn)})},
   _S:S,_SK:SK,_voiceCmd:voiceCmd,_parseNum:parseNum};
 })();

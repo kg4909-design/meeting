@@ -100,6 +100,10 @@ const SKILLS=[
 /* ── 저장 ── */
 function jget(){const d=LS.get(KEY,null)||{};d.phase=d.phase||'first';d.prof=d.prof||{};d.date=d.date||'';d.pnote=d.pnote||'';d.memo=d.memo||'';return d}
 function jsave(d){return LS.set(KEY,d)}
+const HINT={first:'오늘이 첫 만남입니다. 서로 조금 어색한 상태이고, 가볍게 서로를 알아 가는 대화를 합니다.',
+ second:'두 번째 만남입니다. 지난 만남이 괜찮았고 조금 더 편해졌지만 아직 서로를 알아 가는 중입니다. 가족이나 일에 대한 생각 같은 얘기가 자연스럽게 나올 수 있습니다.',
+ third:'세 번째 만남입니다. 서로 호감이 있는 상태입니다. 사용자가 진지한 만남이나 지난 이력 이야기를 꺼내면 진솔하게 반응하세요. 당신이 먼저 꺼내지는 마세요.',
+ keep:'사귀는 사이이고 일상 대화입니다. 가끔 퇴근 후 지친 이야기나 작은 말을 건네 보세요. 갈등이 생기면 감정이 올라올 수 있지만 대화로 풀려는 사람입니다.'};
 const phOf=id=>PH.find(p=>p.id===id)||PH[0];
 const CORE={follow:'후속 질문',reflect:'되짚기',good:'좋은 소식 맞받기',feel:'감정 한마디',thx:'구체적 감사',open:'한 겹 더 열기'};
 const skOf=id=>SKILLS.find(s=>s.id===id)||(CORE[id]?{id:id,name:CORE[id]}:null);
@@ -194,6 +198,7 @@ function render(){
     const b=mk('button','이것만');b.type='button';b.onclick=()=>startAC({only:id});row.appendChild(b);card.appendChild(row);
   });
   const go=mk('button','🎧 이 단계 코스 시작','jnB m');go.type='button';go.onclick=()=>startAC({phase:st.phase});card.appendChild(go);
+  const tb=mk('button','🗣 이 단계 상황으로 자유 대화 (여성 목소리)','jnB');tb.type='button';tb.onclick=()=>startAC({phase:st.phase,talk:true});card.appendChild(tb);
   card.appendChild(mk('div','레슨 → 상황 듣기 → 내가 말하기 → 한 가지 피드백. 시작은 정차·준비 후에 하세요.','jnD'));
   root.appendChild(card);
   /* 다음 만남 */
@@ -254,5 +259,5 @@ function open(){
   css();if(ov)ov.remove();
   ov=mk('div');ov.id='jnOv';root=mk('div');ov.appendChild(root);document.body.appendChild(ov);render();
 }
-window.JN={open:open,close:close,PH:PH,SKILLS:SKILLS,profileLine:profileLine,_briefLines:briefLines,_jget:jget,_dday:dday};
+window.JN={hint:id=>HINT[id]||'',open:open,close:close,PH:PH,SKILLS:SKILLS,profileLine:profileLine,_briefLines:briefLines,_jget:jget,_dday:dday};
 })();

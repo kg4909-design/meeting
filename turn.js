@@ -110,8 +110,9 @@ async function talk(ctx){
   const {t,mins}=ctx;
   const persona=makePersona();
   const memo=(function(){try{return LS.get(NK,'')||''}catch(e){return ''}})();
-  const sys=buildInstruction(persona,memo,null,false)+RULES;
-  const sp=makeSpeaker(ctx,persona.voice||undefined);
+  const sys=buildInstruction(persona,memo,null,false)+RULES+(ctx.phaseHint?'\n[만남 단계] '+ctx.phaseHint:'');
+  const pvo=(CFG.partnerVoice&&CFG.partnerVoice!=='auto')?CFG.partnerVoice:persona.voice;
+  const sp=makeSpeaker(ctx,pvo||undefined);
   const msgs=[],log=[];
   const t0=Date.now(),limit=mins*60000;
   let sig=new AbortController();ctx.setAbort(()=>{try{sig.abort()}catch(e){}});
@@ -136,7 +137,7 @@ async function talk(ctx){
     await partnerTurn('',null);
     let miss=0;
     while(ctx.alive()){
-      const r=await ctx.listen({silenceMs:1800,waitMs:14000});if(!ctx.alive())break;
+      const r=await ctx.listen({silenceMs:Number(CFG.silenceMs)||3000,waitMs:14000});if(!ctx.alive())break;
       if(r.err==='perm'){await ctx.say('마이크 권한이 필요해요.');break}
       if(r.err==='nosr'){await ctx.say('이 브라우저는 음성 인식을 지원하지 않아요.');break}
       const txt=(r.text||'').trim();const c=r.cmd||ctx.voiceCmd(txt);
