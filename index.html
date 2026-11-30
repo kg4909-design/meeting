@@ -186,7 +186,7 @@ details.moreFb{margin-top:10px}details.moreFb>summary{cursor:pointer;font-weight
   <label>음성 방식</label><select id="ttsEngine"><option value="gemini">Gemini 음성 (자연스러움 · 무료 한도 적음)</option><option value="live">Live 음성 (실험)</option><option value="browser">기기 음성 (무료 · 한도 없음)</option></select>
   <label>읽는 속도</label><select id="ttsRate"><option value="0.9">조금 느리게</option><option value="1">보통</option><option value="1.15">조금 빠르게</option><option value="1.3">빠르게</option></select>
   <label>기기 음성 종류 (이 기기에 설치된 한국어 음성)</label><select id="ttsVoice"></select>
-  <button class="btn ghost" type="button" onclick="ttsPreview()">▶ 미리 듣기</button>
+  <button class="btn ghost" type="button" onclick="ttsPreview()">▶ 기기 음성 미리 듣기 (고르면 바로 들려요)</button>
   <div class="small" id="ttsNote"></div>
   <div class="small" id="ttsModelNote"></div>
   <details class="guide"><summary>고급: Live 음성 시험</summary><button class="btn ghost" type="button" onclick="liveTest()">🧪 Live 음성 시험 (그대로 읽는지·속도 확인)</button><div class="small" id="liveTestNote"></div></details>
@@ -663,7 +663,7 @@ function ttsUnlock(){
   try{const a=getAudio();a.src=URL.createObjectURL(pcmToWav(new Uint8Array(480),24000));a.volume=0;const pr=a.play();if(pr&&pr.then)pr.then(()=>{a.pause();a.volume=1}).catch(()=>{a.volume=1})}catch(e){}
   try{if(!hasTTS())return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
 }
-function ttsPreview(){TTS.cur=null;ttsSay('안녕하세요. 이렇게 피드백을 읽어드릴게요.',{quiet:false})}
+function ttsPreview(){TTS.cur=null;try{ttsBrowser('안녕하세요. 이 목소리로 읽어 드릴게요. 오늘 만나서 반가워요.',{quiet:false})}catch(e){}}
 function ttsFillVoices(){
   try{const mn=$('ttsModelNote');if(mn){const lm=LS.get('tts_last_model','');mn.textContent=lm?`Gemini 음성: 마지막으로 실제 사용된 모델은 ${lm}, 목소리는 ${CFG.ttsGVoice||'Kore'}예요. 피드백 읽기는 소개팅·결정사·일상 대화 모두 이 음성을 써요.`:'Gemini 음성은 아직 사용 기록이 없어요. 한 번 읽어 주면 어떤 모델이 쓰였는지 여기에 표시돼요.'}}catch(e){}
   const sel=$('ttsVoice');if(!sel)return;
@@ -772,7 +772,7 @@ function initCfg(){
   $('ttsRate').value=String(CFG.ttsRate||1);
   $('ttsEngine').value=CFG.ttsEngine||'gemini';$('ttsEngine').addEventListener('change',()=>{CFG.ttsEngine=$('ttsEngine').value;LS.set(CK,CFG)});
   $('ttsRate').addEventListener('change',()=>{CFG.ttsRate=Number($('ttsRate').value)||1;LS.set(CK,CFG)});
-  $('ttsVoice').addEventListener('change',()=>{CFG.ttsVoice=$('ttsVoice').value;LS.set(CK,CFG)});
+  $('ttsVoice').addEventListener('change',()=>{CFG.ttsVoice=$('ttsVoice').value;LS.set(CK,CFG);ttsPreview()});
   ttsFillVoices();if(hasTTS())speechSynthesis.onvoiceschanged=ttsFillVoices;
   $('apiKey').addEventListener('input',()=>{API=$('apiKey').value.trim();LS.set(KK,API)});
 }
