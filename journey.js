@@ -242,8 +242,8 @@ function render(){
   const mkIn=(ph2,key,tag)=>{const e=document.createElement(tag||'input');e.placeholder=ph2;e.value=p[key]||'';e.oninput=()=>{const d=jget();d.prof[key]=e.value.slice(0,300);jsave(d)};pc.appendChild(e)};
   mkIn('하는 일 한 줄 (예: 초등학교 교사, 책 쓰는 일)','job');
   mkIn('내 강점 2~3개 (쉼표로 구분)','str');
-  mkIn('나를 소개하는 메모 (브리핑에만 써요)','about','textarea');
-  pc.appendChild(mk('div','🔒 이 정보는 코드에 들어 있지 않고 이 기기에만 저장돼요. 다만 평가·브리핑·문자 초안을 만들 때 하는 일·강점(그리고 브리핑에는 소개 메모, 상대 메모)이 Gemini 또는 Claude 서비스로 전송돼요. 민감한 개인 사정은 적지 않는 걸 권해요.','jnD'));
+  mkIn('나를 소개하는 메모 (브리핑·자유 대화 상대가 알게 돼요)','about','textarea');
+  pc.appendChild(mk('div','🔒 이 정보는 코드에 들어 있지 않고 이 기기에만 저장돼요. 다만 평가·브리핑·문자 초안을 만들 때 하는 일·강점(그리고 브리핑과 자유 대화에는 소개 메모, 브리핑에는 상대 메모)이 Gemini 또는 Claude 서비스로 전송돼요. 민감한 개인 사정은 적지 않는 걸 권해요.','jnD'));
   root.appendChild(pc);
   /* 근거와 한계 */
   const ev=document.createElement('details');ev.appendChild(mk('summary','🔬 근거와 한계 (꼭 읽어 보세요)'));
