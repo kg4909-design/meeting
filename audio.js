@@ -89,10 +89,36 @@ function pickSkills(d,n,pool){
   const sc=(pool&&pool.length?pool:SK).map(s=>({s:s,v:rate(d,s.id)+Math.random()*0.25+(Date.now()-lastTs(d,s.id)<36e5*20?0.4:0)}));
   sc.sort((a,b)=>a.v-b.v);return sc.slice(0,Math.min(n,sc.length)).map(x=>x.s);
 }
-function pickLine(d,s){
-  const seen=d.seen[s.id]||[];let pool=s.lines.map((_,i)=>i).filter(i=>!seen.includes(i));
-  if(!pool.length){pool=s.lines.map((_,i)=>i);d.seen[s.id]=[]}
-  const i=pool[Math.floor(Math.random()*pool.length)];(d.seen[s.id]=d.seen[s.id]||[]).push(i);return s.lines[i];
+function pickLine(d,s,gen){
+  const seen=d.seen[s.id]||[];let st=s.lines.map((_,i)=>i).filter(i=>!seen.includes(i));
+  const gs=(d.genSeen&&d.genSeen[s.id])||[];
+  const gf=(gen||[]).filter(x=>!gs.includes(x[0]));
+  if(!st.length&&!gf.length){st=s.lines.map((_,i)=>i);d.seen[s.id]=[]}
+  const wGen=gf.length*2,wSt=st.length;
+  if(wGen&&Math.random()*(wGen+wSt)<wGen){
+    const x=gf[Math.floor(Math.random()*gf.length)];d.genSeen=d.genSeen||{};
+    d.genSeen[s.id]=(d.genSeen[s.id]||[]).concat([x[0]]).slice(-30);
+    const ln=[x[0],x[1]];ln.g=1;return ln;
+  }
+  const i=st[Math.floor(Math.random()*st.length)];(d.seen[s.id]=d.seen[s.id]||[]).push(i);return s.lines[i];
+}
+/* 핵심 한 줄: 레슨을 이미 여러 번 들었으면 전체 대신 이것만 들려줘요 */
+const KEYS={follow:'상대가 한 말 속 단어 하나를 잡아서, 이어서 한 번만 물으세요.',reflect:'상대 말의 핵심을 내 말로 짧게 한 번 돌려주세요. 조언은 그다음이에요.',good:'좋겠다에서 끝내지 말고, 같이 기뻐하며 그 순간을 구체적으로 물어보세요.',feel:'해결책보다 먼저, 했겠어요 같은 감정 한마디를 얹으세요.',thx:'무엇을 해 줬는지와 그게 나에게 어땠는지를 한 줄로 말하세요.',open:'사실에 내 느낌 한 조각을 더하고, 같은 질문을 돌려주세요.',
+ intro:'하는 일 한 줄, 좋아하는 구체적인 순간 하나, 그리고 질문 돌리기.',light:'어색함은 가볍게 인정하고, 눈앞의 것을 소재로 열린 질문 하나를 하세요.',after:'좋았던 구체적인 순간, 다음 제안 하나, 부담을 덜어 주는 말.',values:'일반론 말고 겪은 장면 하나와 그때 느낌, 그리고 같은 질문 돌리기.',praise:'상대의 구체적인 행동에서 내가 느낀 점을 담백하게 한마디.',propose:'느낀 점을 구체적으로, 만나 보고 싶다는 마음은 직접, 생각할 시간을 주세요.',past:'사실은 짧게, 변명 없이, 배운 점 한 줄, 더 궁금한 건 물어보라고 말하세요.',pause:'내 상태를 탓 없이 말하고, 20분 쉬고, 돌아온다고 약속하세요.',bid:'상대의 작은 말 쪽으로 돌아서서 한마디 이어 주세요. 해결은 나중이에요.'};
+const shortLesson=sk=>`${sk.name}. 핵심만 다시 짚을게요. ${KEYS[sk.id]||''}`;
+const REVIEW_MSG='지난번에 아쉬웠던 상황을 한 번 더 해 볼게요.';
+const GEN_SYS=(sk,n,avoid)=>`당신은 한국어 대화 연습 문제를 만드는 코치입니다. 기술: ${sk.name}. 성공 기준: ${sk.crit}
+${sk.narr?'각 항목은 [상황 한 문장, 모범 예시 한두 문장]. 상황은 "~했어요." 형태로 사용자가 처한 장면을 설명(소개팅·교제·가까운 사이 맥락).':'각 항목은 [상대가 하는 말 한두 문장, 모범 답 한 문장]. 상대 말은 실제 대화체.'}
+형식 보기: ${JSON.stringify(sk.lines.slice(0,2))}
+${n}개를 만드세요. 규칙: 서로 주제·장소·감정·상대 성격이 다르게. 해요체, 담백하게. 모범 답은 과장·아부·시적 표현·습관어(되게, 뭔가, 사실, 약간) 없이 40~80자. 특정 개인의 실제 사연(이혼·사실혼 등)을 지어내지 마세요. ${avoid.length?'다음과 비슷한 상황은 피하세요: '+avoid.join(' / '):''}
+출력은 JSON만: {"items":[["",""]]}`;
+async function genLines(sk,n,d){
+  try{
+    const avoid=((d.genSeen&&d.genSeen[sk.id])||[]).slice(-10);
+    const r=await aiJson(GEN_SYS(sk,n,avoid),'새 연습 문제를 만들어 주세요.',{temp:0.95,max:1200,prefer:'claude',claudeModels:CLAUDE_FAST});
+    const it=(r.obj&&r.obj.items)||[];
+    return it.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&typeof x[1]==='string'&&x[0].length>5&&x[0].length<170&&x[1].length>5&&x[1].length<200).map(x=>[x[0].trim(),x[1].trim()]).slice(0,n);
+  }catch(e){return[]}
 }
 
 /* ── 소리(말하기·비프) ── */
@@ -116,7 +142,7 @@ const cloudOK=()=>engine()==='live'?true:!ttsAllBlocked();
 const ckey=t=>engine()+'|'+(CFG.ttsGVoice||'Kore')+'|'+t;
 const lineText=(sk,ln)=>sk.narr?`상황입니다. ${ln[0]} ${sk.ask||'이 사람에게 고마움을 한두 문장으로 말해 보세요.'}`:ln[0];
 const FIXED_PRACTICE='이제 연습해 볼게요. 비프 소리가 나면 말씀하세요. 막히면 힌트, 넘기려면 다음, 끝내려면 그만이라고 하세요.';
-function staticTexts(){const a=[FIXED_PRACTICE];SK.forEach(sk=>{a.push(sk.lesson);sk.lines.forEach(ln=>a.push(lineText(sk,ln)))});return a}
+function staticTexts(){const a=[FIXED_PRACTICE,REVIEW_MSG];SK.forEach(sk=>{a.push(sk.lesson);a.push(shortLesson(sk));sk.lines.forEach(ln=>a.push(lineText(sk,ln)))});return a}
 async function geminiBlob(text){
   if(engine()==='live'){await liveReady();return pcmToWav(await LV.pcm(text),24000)}
   const pcm=await geminiTtsPcm(text,TTS.gen);return pcmToWav(pcm,24000)}
@@ -214,18 +240,26 @@ function fbSpeech(g,tooLong){
 async function skillRound(t,sk,reps,idx,total){
   const d=aget();
   ui('stage',`${sk.name} (${idx}/${total}번째 기술)`);
-  await say(sk.lesson,{cache:true});if(!alive(t))return;
+  const genP=(hasAI()&&!S.noGen)?genLines(sk,reps+2,d):Promise.resolve([]);
+  const L=(d.lessons||{})[sk.id];const full=!L||L.n<2||Date.now()-L.ts>7*864e5;
+  await say(full?sk.lesson:shortLesson(sk),{cache:true});if(!alive(t))return;
+  if(full){const dl=aget();dl.lessons=dl.lessons||{};const o=dl.lessons[sk.id]||{n:0,ts:0};dl.lessons[sk.id]={n:o.n+1,ts:Date.now()};asave(dl)}
   await say(FIXED_PRACTICE,{cache:true});if(!alive(t))return;
+  const gen=await Promise.race([genP,wait(6000).then(()=>[])]);if(!alive(t))return;
   let doneN=0;
   for(let k=1;k<=reps;k++){
-    const dd=aget();const ln=pickLine(dd,sk);asave(dd);
-    let tries=0,okRep=false,skipP=false;
+    const dd=aget();let ln=null,isRev=false;
+    if(k===1){const ri=(dd.rev||[]).findIndex(x=>x.sk===sk.id&&Date.now()-x.ts>20*36e5);if(ri>=0){const x=dd.rev[ri];ln=[x.ln[0],x.ln[1]];if(x.g)ln.g=1;dd.rev.splice(ri,1);isRev=true}}
+    if(!ln)ln=pickLine(dd,sk,gen);
+    asave(dd);
+    if(isRev){await say(REVIEW_MSG,{cache:true});if(!alive(t))return}
+    let tries=0,okRep=false,skipP=false,lastG=null;
     while(tries<2&&alive(t)){
       tries++;
       ui('rep',`연습 ${k}/${reps}${tries>1?' · 한 번 더':''}`);
       if(!skipP){cuePartner();await wait(250);if(!alive(t))return;
       ui('partner',ln[0]);
-      await say(lineText(sk,ln),{cache:true});if(!alive(t))return}
+      await say(lineText(sk,ln),{cache:!ln.g});if(!alive(t))return}
       skipP=false;
       let lr=await listen({});if(!alive(t))return;const tEnd=Date.now();
       if(lr.err==='perm'){await say('마이크 권한이 필요해요. 브라우저 설정에서 허용한 뒤 다시 시작해 주세요.');S.on=false;return}
@@ -246,10 +280,10 @@ async function skillRound(t,sk,reps,idx,total){
         try{g=await Promise.race([grade(sk,ln[0],text,sk.narr),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),30000))]);aiMs=Date.now()-tg}catch(e){g=null}
         if(!alive(t))return;
       }
-      if(g){
+      if(g){lastG=g;
         S.log.push({sk:sk.id,done:g.done});
         const ts=Date.now();S.lastTs=ts;S.sayStart=0;const tS0=Date.now();
-        const ent={ts:ts,sk:sk.id,heard:text.slice(0,160),ai:aiMs,done:g.done,eng:engine(),afterEnd:null};
+        const ent={ts:ts,sk:sk.id,line:ln[0].slice(0,70),rev:isRev||undefined,gen:ln.g||undefined,heard:text.slice(0,160),ai:aiMs,done:g.done,eng:engine(),afterEnd:null};
         logAdd(ent);
         await say(fbSpeech(g,tooLong));if(!alive(t))return;
         logMark(ts,{tts:S.sayStart?S.sayStart-tS0:null,total:S.sayStart?S.sayStart-tEnd:null});
@@ -261,6 +295,7 @@ async function skillRound(t,sk,reps,idx,total){
       }
     }
     if(okRep)doneN++;
+    else if(lastG&&!lastG.done){const d3=aget();d3.rev=(d3.rev||[]).filter(x=>x.ln[0]!==ln[0]).concat([{sk:sk.id,ln:[ln[0],ln[1]],g:ln.g?1:0,ts:Date.now()}]).slice(-24);asave(d3)}
     if(!alive(t))return;
   }
   const d2=aget();
